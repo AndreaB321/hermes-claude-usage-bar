@@ -9,10 +9,11 @@
  * payload per token, so this adds no extra Anthropic requests.
  *
  * Features:
- *  - colours: green up to 60 %, yellow above 60 up to 80 %, red above 80 %;
+ *  - colours: a continuous green → yellow → red scale (green up to 50 %,
+ *    yellow at 70 %, red from 90 %), also used for the values in the popup;
  *  - pace projection in the tooltip (average burn since the window started);
  *  - extra-usage spend in the bar once anything is spent this month;
- *  - notifications when a window passes 80 % and when it resets;
+ *  - notifications when a window passes 90 % and when it resets;
  *  - click opens quota's detail page (/quota);
  *  - values fade when the data is older than STALE_AFTER_S.
  */
@@ -24,7 +25,7 @@ const ID = "claude-usage-bar";
 const POLL_MS = 60_000;
 const REFRESH_AFTER_S = 300;
 const STALE_AFTER_S = 900;
-const ALERT_PCT = 80;
+const ALERT_PCT = 90;
 const CLI_TIMEOUT_MS = 20_000;
 const QUERY_KEY = [ID, "usage"];
 const NOTIFY_STORE = `${ID}:notified`;
@@ -88,10 +89,26 @@ function windowLength(label) {
 	return null;
 }
 
+// Continuous scale: pure green up to 50 %, blending to yellow at 70 % and to
+// red at 90 %; pure red from 90 %. color-mix keeps the theme's own colours.
+const TONE_STOPS = [
+	[50, "var(--ui-green)"],
+	[70, "var(--ui-yellow)"],
+	[90, "var(--ui-red)"],
+];
+
 function tone(pct) {
-	if (pct > 80) return "var(--ui-red)";
-	if (pct > 60) return "var(--ui-yellow)";
-	return "var(--ui-green)";
+	const p = Number(pct) || 0;
+	if (p <= TONE_STOPS[0][0]) return TONE_STOPS[0][1];
+	for (let i = 1; i < TONE_STOPS.length; i++) {
+		const [hi, hiColor] = TONE_STOPS[i];
+		const [lo, loColor] = TONE_STOPS[i - 1];
+		if (p < hi) {
+			const t = Math.round(((p - lo) / (hi - lo)) * 100);
+			return `color-mix(in oklab, ${hiColor} ${t}%, ${loColor})`;
+		}
+	}
+	return TONE_STOPS[TONE_STOPS.length - 1][1];
 }
 
 function pctOf(w) {
@@ -168,7 +185,7 @@ function saveNotified(state) {
 }
 
 /**
- * Per window label we remember the reset_at we last saw and whether the 80 %
+ * Per window label we remember the reset_at we last saw and whether the ALERT_PCT
  * alert already fired for it. A new reset_at with a lower percentage means the
  * window rolled over. First sight arms silently, so reloads replay nothing.
  */
@@ -325,21 +342,77 @@ function ClaudeUsageChip() {
 		);
 	}
 
+	// A line is a string or an array of string / [text, pct] segments; a
+	// [text, pct] segment is drawn in the utilisation colour for pct.
 	const lines = [`Claude${claude.plan ? ` ${claude.plan}` : ""}`, ""];
 	for (const w of windows) {
+		const pct = pctOf(w);
 		const reset = resetText(w.reset_at, now);
-		lines.push(`${w.label}: ${pctOf(w)}% used${reset ? ` — ${reset}` : ""}`);
+		lines.push([`${w.label}: `, [`${pct}% used`, pct], reset ? ` — ${reset}` : ""]);
 		const pace = paceText(w, now);
-		if (pace) lines.push(`   ${pace}`);
+		if (pace) {
+			const m = /^(.*?~)(\d+)(%.*)$/.exec(pace);
+			if (m) lines.push([`   ${m[1]}`, [`${m[2]}%`, Number(m[2])], m[3].slice(1)]);
+			else lines.push([[`   ${pace}`, pace.startsWith("⚠") || pct >= 100 ? 100 : pct]]);
+		}
 	}
 	if (extra) {
-		lines.push("", `Extra usage this month: ${money(extra.used, extra.currency)} of ${money(extra.limit, extra.currency)}`);
+		const xpct = extra.limit ? (extra.used / extra.limit) * 100 : 0;
+		lines.push("", [
+			"Extra usage this month: ",
+			[money(extra.used, extra.currency), xpct],
+			` of ${money(extra.limit, extra.currency)}`,
+		]);
 	}
-	for (const d of claude.details || []) if (!/extra usage:/i.test(String(d))) lines.push(String(d));
-	lines.push("", ageS == null ? "Data age unknown" : `Updated ${Math.round(ageS / 60)} min ago${stale ? " (stale)" : ""}`);
+	// quota's "Observed <iso> · Ns old · shared cache" line is internal; keep
+	// only the useful signal (Anthropic rate-limiting quota) in the age line.
+	let limited = false;
+	for (const raw of claude.details || []) {
+		const d = String(raw);
+		if (/^extra usage:/i.test(d)) continue;
+		if (/^observed /i.test(d)) {
+			limited = /429|cooldown/i.test(d);
+			continue;
+		}
+		lines.push(d);
+	}
+	const mins = ageS == null ? null : Math.round(ageS / 60);
+	const ago = mins == null ? "Data age unknown" : mins < 1 ? "Updated just now" : `Updated ${mins} min ago`;
+	const notes = [stale && "stale", limited && "Anthropic is rate-limiting refreshes"].filter(Boolean);
+	lines.push("", notes.length ? `${ago} (${notes.join(", ")})` : ago);
 	lines.push("Click for the quota page");
 
-	const tip = jsx("div", { style: { whiteSpace: "pre-wrap", maxWidth: "100%" }, children: lines.join("\n") });
+	const tip = jsx("div", {
+		style: { whiteSpace: "pre-wrap", maxWidth: "100%" },
+		children: lines.map((line, i) =>
+			jsx(
+				"div",
+				{
+					children:
+						line === ""
+							? "\u00a0"
+							: typeof line === "string"
+								? line
+								: line.map((seg, j) =>
+										Array.isArray(seg)
+											? jsx(
+													"span",
+													{
+														// The popup has its own background; pulling the tone 40 %
+														// towards the popup's text colour keeps the hue but
+														// guarantees contrast (pure green was hard to read).
+														style: { color: `color-mix(in oklab, ${tone(seg[1])} 60%, currentColor)`, fontWeight: 600 },
+														children: seg[0],
+													},
+													j,
+												)
+											: seg,
+									),
+				},
+				i,
+			),
+		),
+	});
 	return jsx(Chip, { tip, faded: stale, children: parts });
 }
 
