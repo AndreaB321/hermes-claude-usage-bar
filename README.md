@@ -4,15 +4,15 @@
 > It does not fetch anything on its own: it displays the Claude data that quota
 > already collects. Install and configure quota first.
 
-A [Hermes Agent](https://hermes-agent.nousresearch.com/docs) Desktop plugin that shows your Claude subscription usage in the status bar, one window next to the other:
+A [Hermes Agent](https://hermes-agent.nousresearch.com/docs) Desktop plugin that shows your Claude subscription usage in the status bar, one window next to the other.
 
-```
-5h 42% · 7d 18% · Opus 9% · $1.20
-```
+![Claude Usage Bar: status-bar chip with the hover popup open](docs/images/statusbar.png)
+
+<sub>Illustration with sample data, rendered from the plugin's own colour code on a dark theme. Not a screenshot of a real account.</sub>
 
 - **One value per usage window** that Anthropic reports for your Claude login (5-hour session, weekly all models, any model-specific weekly limit). Nothing is hard-coded: new windows appear automatically.
-- **Colour scale:** a continuous green → yellow → red blend (green up to 50 %, yellow at 70 %, red from 90 %), built from the theme's own colours.
-- **Hover** for the plan, each window's reset time and countdown, a pace projection ("on pace: ~92% by the reset"), extra-usage spend and the age of the data. Values in the popup use the same colour scale.
+- **Colour scale:** each value (`5h 76%`) is coloured on a continuous green → yellow → red blend: green up to 50 %, yellow at 70 %, red from 90 %. The colours come from the theme's own palette, and on dark themes they are lifted slightly so they stay bright.
+- **Hover popup** with the plan, each window's reset time and countdown, a pace projection ("on pace: ~81% by the reset", or a red "⚠ at this pace full in ~35m, before the reset"), extra-usage spend and the age of the data. The percentages and the spend in the popup use the same colour scale. On dark themes the popup stays dark (it uses the theme's popover colours instead of Hermes's inverted tooltip); light themes keep the standard tooltip.
 - **Extra-usage spend** appears in the bar once anything has been spent this month.
 - **Notifications** when a window passes 90 % and when it resets.
 - **Click** opens quota's detail page.

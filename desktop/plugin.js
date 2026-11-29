@@ -19,7 +19,7 @@
  */
 
 import { host, Tip, useQuery, useQueryClient } from "@hermes/plugin-sdk";
-import { jsx, jsxs } from "react/jsx-runtime";
+import { jsx } from "react/jsx-runtime";
 
 const ID = "claude-usage-bar";
 const POLL_MS = 60_000;
@@ -97,7 +97,17 @@ const TONE_STOPS = [
 	[90, "var(--ui-red)"],
 ];
 
+// Share of white blended into the colour on dark themes, so the values stay
+// bright against a dark bar. Hermes sets `color-scheme` on the root element,
+// so light-dark() follows a theme switch live; light themes are unchanged.
+const DARK_LIFT = 25;
+
 function tone(pct) {
+	const c = baseTone(pct);
+	return `light-dark(${c}, color-mix(in oklab, ${c} ${100 - DARK_LIFT}%, white))`;
+}
+
+function baseTone(pct) {
 	const p = Number(pct) || 0;
 	if (p <= TONE_STOPS[0][0]) return TONE_STOPS[0][1];
 	for (let i = 1; i < TONE_STOPS.length; i++) {
@@ -275,13 +285,25 @@ function openQuota() {
 	if (typeof host.navigate === "function") host.navigate("/quota");
 }
 
+// Hermes tooltips are inverted (bubble = theme text colour), so on a dark theme
+// the popup turns light. The bubble and its arrow read --color-foreground /
+// --foreground and the text --color-background; overriding them on the bubble
+// alone keeps it dark on dark themes (theme popover colours) and leaves light
+// themes on the standard look. light-dark() follows the root color-scheme.
+const TIP_COLOURS = {
+	"--color-foreground": "light-dark(var(--dt-foreground), var(--dt-popover))",
+	"--foreground": "light-dark(var(--dt-foreground), var(--dt-popover))",
+	"--color-background": "light-dark(var(--dt-background), var(--dt-popover-foreground))",
+	border: "1px solid light-dark(transparent, var(--dt-border))",
+};
+
 function Chip({ children, tip, faded }) {
 	return jsx(Tip, {
 		side: "top",
 		align: "end",
 		boundary: "viewport",
 		// Grow to fit the longest line; wrap only when the window is narrower.
-		style: { maxWidth: "calc(100vw - 1.5rem)", width: "max-content" },
+		style: { maxWidth: "calc(100vw - 1.5rem)", width: "max-content", ...TIP_COLOURS },
 		label: tip,
 		children: jsx("button", {
 			type: "button",
@@ -316,16 +338,8 @@ function ClaudeUsageChip() {
 		const pct = pctOf(w);
 		if (i > 0) parts.push(sep(`s${i}`));
 		parts.push(
-			jsxs(
-				"span",
-				{
-					children: [
-						jsx("span", { children: `${shortLabel(w.label)} ` }),
-						jsx("span", { style: { color: tone(pct), fontWeight: 600 }, children: `${pct}%` }),
-					],
-				},
-				`w${i}`,
-			),
+			// The whole "5h 76%" segment takes the utilisation colour.
+			jsx("span", { style: { color: tone(pct), fontWeight: 600 }, children: `${shortLabel(w.label)} ${pct}%` }, `w${i}`),
 		);
 	});
 	if (extra && extra.used > 0) {

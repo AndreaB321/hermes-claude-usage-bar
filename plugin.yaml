@@ -1,5 +1,5 @@
 name: claude-usage-bar
-version: "0.2.0"
+version: "0.3.0"
 description: "Add-on for the quota plugin: Claude subscription usage (5-hour, weekly, per-model limits and extra-usage spend) side by side in the Desktop status bar, read from quota's cache."
 author: AndreaB321
 kind: standalone
