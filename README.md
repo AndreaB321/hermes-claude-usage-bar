@@ -41,9 +41,9 @@ If quota's own status-bar chip also shows Claude, hide Anthropic in quota's prov
 ## What it does on your machine
 
 - Runs `hermes quota status --json --cached` through the Desktop SDK (`cli.exec`) every 60 seconds.
-- When quota's cache is older than 5 minutes, runs `hermes quota refresh`. Quota shares one Anthropic payload per login, so this adds no extra requests to Anthropic.
+- While Desktop is open, runs `hermes quota refresh` whenever quota's cache is older than 5 minutes. This re-checks **every provider the quota plugin is set up for**, not only Claude; see [quota's README](https://github.com/rarf/hermes-quota-plugin#readme) for what each check sends. Anthropic usage is shared per login, so this adds no extra requests to Anthropic.
 - Stores notification state in the renderer's `localStorage` under `claude-usage-bar:notified`.
-- Makes **no network calls**, reads **no credentials** and **no files**, and starts no background processes. Everything goes through quota.
+- Makes **no network calls of its own**, reads **no credentials** and **no files**, and starts no background processes. Everything goes through quota.
 
 ## Licence
 
